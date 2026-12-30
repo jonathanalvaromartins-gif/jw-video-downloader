@@ -44,6 +44,8 @@ struct ContentView: View {
     @State private var showingLocalImport=false
     @State private var localMode=0
     @AppStorage("jwvd.mp3Bitrate") private var mp3Bitrate=128
+    @State private var downloadFormat=0
+    @State private var authorizedAudio=false
     private var filtered:[Media] {
         (category?.media ?? []).filter { query.isEmpty || ($0.title ?? "").range(of:query,options:[.caseInsensitive,.diacriticInsensitive]) != nil }
     }
@@ -78,7 +80,17 @@ struct ContentView: View {
                 Section("Sélection") {
                     TextField("Filtrer les vidéos",text:$query)
                     Text("\(selected.count) vidéo(s) sélectionnée(s)")
-                    Button("Télécharger la sélection") { transfer(Array(selected.values),subtitlesOnly:false) }.disabled(selected.isEmpty || busy || showingExport)
+                    #if os(iOS)
+                    Picker("Format de sortie",selection:$downloadFormat) {
+                        Text("MP4").tag(0); Text("MP3").tag(1); Text("MP4 + MP3").tag(2)
+                    }.disabled(busy || showingExport)
+                    if downloadFormat != 0 {
+                        Toggle("Je suis autorisé à convertir ces médias",isOn:$authorizedAudio)
+                            .disabled(busy || showingExport)
+                        Text("Conversion locale après téléchargement; limite DEV : 15 minutes par média.").font(.caption)
+                    }
+                    #endif
+                    Button("Télécharger la sélection") { transfer(Array(selected.values),subtitlesOnly:false,format:downloadFormat) }.disabled(selected.isEmpty || busy || showingExport || (downloadFormat != 0 && !authorizedAudio))
                     Button("Sous-titres de la sélection") { transfer(Array(selected.values),subtitlesOnly:true) }.disabled(selected.isEmpty || busy || showingExport)
                     Button("Tout sélectionner dans la liste") { for m in filtered { selected[m.id]=m; selectedPaths[m.id]=currentCategoryPath } }.disabled(busy || showingExport || filtered.isEmpty)
                     Button("Exporter la liste CSV") { exportCSV() }.disabled(busy || showingExport || (selected.isEmpty && filtered.isEmpty))
@@ -210,7 +222,9 @@ struct ContentView: View {
     private var currentCategoryPath:[String] {
         Array(path.dropFirst()).map(\.name)
     }
-    private func transfer(_ list:[Media],subtitlesOnly:Bool) {
+    private func transfer(_ list:[Media],subtitlesOnly:Bool,format:Int=0) {
+        guard format == 0 || authorizedAudio else {status="Autorisation de conversion requise.";return}
+        let bitrate=mp3Bitrate
         let chosenQuality=quality, chosenSub=subtitled
         let chosenLayout=layout, template=layoutTemplate, original=originalNames, chosenLang=lang
         let paths=selectedPaths, fallback=currentCategoryPath, keep=keepLocalCopies
@@ -226,16 +240,40 @@ struct ContentView: View {
                 guard let file=media.pick(chosenQuality,subtitled:chosenSub) else { failures+=1; continue }
                 let filename=PortableTools.organizedName(media.title ?? "Vidéo",file,original:original,ext:subtitlesOnly ? "srt":"mp4")
                 let folders=try PortableTools.organizedFolders(paths[media.id] ?? fallback,mode:chosenLayout,template:template,lang:chosenLang,published:media.firstPublished)
-                let key=(folders+[filename]).joined(separator:"/").lowercased()
-                guard names.insert(key).inserted else { failures+=1; continue }
+                let audioName=DownloadFormat.audioName(filename,bitrate:bitrate)
+                let outputs=DownloadFormat.outputs(filename,format:subtitlesOnly ? 0:format,bitrate:bitrate)
+                let keys=outputs.map{(folders+[$0]).joined(separator:"/").lowercased()}
+                guard Set(keys).count==keys.count,keys.allSatisfy({!names.contains($0)}) else { failures+=1; continue }
+                names.formUnion(keys)
                 let parent=folders.reduce(folder){$0.appendingPathComponent($1,isDirectory:true)}
                 try FileManager.default.createDirectory(at:parent,withIntermediateDirectories:true)
                 let dest=parent.appendingPathComponent(filename)
                 do {
                     if subtitlesOnly { let data=try await Catalog.subtitle(file); try data.write(to:dest,options:.withoutOverwriting) }
-                    else { let temp=try await Catalog.download(file); defer{try? FileManager.default.removeItem(at:temp)}; try FileManager.default.moveItem(at:temp,to:dest) }
-                    exportURLs.append(dest)
-                    if keep && !subtitlesOnly {
+                    else {
+                        let temp=try await Catalog.download(file)
+                        defer{try? FileManager.default.removeItem(at:temp)}
+                        #if os(iOS)
+                        if format != 0 {
+                            let progress=Progress(totalUnitCount:100)
+                            let job=Task.detached {try await Mp3Local.convert(temp,bitrate:bitrate,progress:progress)}
+                            let data=try await withTaskCancellationHandler(operation:{try await job.value},onCancel:{progress.cancel();job.cancel()})
+                            try Task.checkCancellation()
+                            let audioDest=parent.appendingPathComponent(audioName)
+                            try data.write(to:audioDest,options:.withoutOverwriting)
+                            if format==2 {
+                                do {try FileManager.default.moveItem(at:temp,to:dest)}
+                                catch {try? FileManager.default.removeItem(at:audioDest);throw error}
+                                exportURLs.append(dest)
+                            }
+                            exportURLs.append(audioDest)
+                        } else {try FileManager.default.moveItem(at:temp,to:dest)}
+                        #else
+                        try FileManager.default.moveItem(at:temp,to:dest)
+                        #endif
+                    }
+                    if subtitlesOnly || format==0 {exportURLs.append(dest)}
+                    if keep && !subtitlesOnly && format != 1 {
                         let job=Task.detached {try LocalVault.store(dest,root:LocalVault.root())}
                         do {try await withTaskCancellationHandler(operation:{try await job.value},onCancel:{job.cancel()})}
                         catch is CancellationError {throw CancellationError()} catch {localFailures+=1}

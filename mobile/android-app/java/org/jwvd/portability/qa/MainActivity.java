@@ -54,7 +54,7 @@ public final class MainActivity extends Activity {
         button(root,"Cocher les vidéos affichées",new Action(){public void run(){selectDisplayed();}});
         button(root,"Voir la sélection",new Action(){public void run(){showSelection();}});
         button(root,"Tout décocher",new Action(){public void run(){if(!busy&&!exporting){selected.clear();render();updateControls();}}});
-        batch=button(root,"Télécharger la sélection",new Action(){public void run(){chooseFolder();}});
+        batch=button(root,"Télécharger la sélection",new Action(){public void run(){chooseDownloadFormat();}});
         stop=button(root,"Arrêter le téléchargement",new Action(){public void run(){cancel=true;if(whisperRunning&&WhisperNative.available)WhisperNative.stop();status.setText("Arrêt demandé — reprise possible.");}});
         button(root,"Activités",new Action(){public void run(){showJournal();}});
         button(root,"Exporter le journal",new Action(){public void run(){exportJournal();}});
@@ -295,7 +295,7 @@ public final class MainActivity extends Activity {
             }finally{runOnUiThread(new Runnable(){public void run(){transferring=false;updateControls();}});}
         }});
     }
-    private int mp3Bitrate=128;
+    private int mp3Bitrate=128,downloadFormat=0;
     private void chooseMP3(){
         if(busy||exporting)return;
         if(!Mp3Audio.available){status.setText("Encodeur MP3 non inclus dans cette compilation.");return;}
@@ -428,6 +428,16 @@ public final class MainActivity extends Activity {
     }
     private void chooseRoot(){if(busy||exporting)return;Uri root=RootAccess.load(getContentResolver(),getPreferences(0));new AlertDialog.Builder(this).setTitle("Dossier de téléchargement").setMessage(root==null?"Choisissez un dossier indépendant. L’autorisation sera mémorisée si Android le permet.":"Un dossier indépendant est mémorisé. Vous pouvez en changer.").setNegativeButton("Annuler",null).setPositiveButton("Choisir",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){pickRoot(99);}}).show();}
     private void pickRoot(int request){exporting=true;updateControls();try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(RootAccess.FLAGS|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),request);}catch(ActivityNotFoundException e){exporting=false;updateControls();status.setText("Sélecteur indisponible.");}}
+    private void chooseDownloadFormat(){
+        if(busy||exporting||selected.isEmpty())return;
+        if(!Mp3Audio.available){downloadFormat=0;chooseFolder();return;}
+        new AlertDialog.Builder(this).setTitle("Format de sortie").setItems(new String[]{"MP4 — vidéo","MP3 — audio","MP4 + MP3"},new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){
+            if(w==0){downloadFormat=0;chooseFolder();return;}
+            new AlertDialog.Builder(MainActivity.this).setTitle("Conversion locale autorisée")
+                .setMessage("Confirmez que vous avez le droit de convertir ces médias. Limite DEV : 30 minutes. Qualité : "+mp3Bitrate+" kb/s.")
+                .setNegativeButton("Annuler",null).setPositiveButton("Confirmer",new DialogInterface.OnClickListener(){public void onClick(DialogInterface dialog,int which){downloadFormat=w;chooseFolder();}}).show();
+        }}).setNegativeButton("Annuler",null).show();
+    }
     private void chooseFolder(){
         if(busy||exporting||selected.isEmpty())return;
         long total=0,max=0;int unknown=0;for(CatalogClient.Entry e:selected.values()){MediaPolicy.VideoFile f=MediaPolicy.pick(e.files,activeQuality(),subtitled.isChecked());if(f==null||f.size<=0){unknown++;continue;}total=total>Long.MAX_VALUE-f.size?Long.MAX_VALUE:total+f.size;max=Math.max(max,f.size);}long free=getCacheDir().getUsableSpace();String capacity=String.format(Locale.FRANCE,"%d vidéo(s) : %.1f Mio connus; %d taille(s) inconnue(s). Cache disponible : %.1f Mio.",selected.size(),total/1048576.0,unknown,free/1048576.0);if(max>free)capacity+="\nLe plus gros fichier dépasse le cache libre.";
@@ -437,6 +447,8 @@ public final class MainActivity extends Activity {
         prompt.show();
     }
     private void downloadBatch(final Uri tree){
+        if(downloadFormat!=0){downloadAudioBatch(tree,downloadFormat,mp3Bitrate);return;}
+
         final List<CatalogClient.Entry> list=new ArrayList<>(selected.values());final int quality=activeQuality();final boolean prefer=subtitled.isChecked();final long speed=activeRate();final int layout=organizeMode;final String template=organizeTemplate,chosenLang=lang;final boolean orig=originalNames,sidecars=autoSubtitles;cancel=false;transferring=true;
         runJob("Téléchargement de la sélection…",new Job(){public void run() throws Exception{
             int ok=0,failed=0,skipped=0,subtitlesSaved=0,subtitlesFailed=0;
@@ -465,6 +477,57 @@ public final class MainActivity extends Activity {
                     }catch(Exception e){if(dest!=null)try{DocumentsContract.deleteDocument(getContentResolver(),dest);}catch(Exception ignored){} if(cancel)break;failed++;final String error=e.getMessage();runOnUiThread(new Runnable(){public void run(){record(m.title+" : "+error);}});}
                 }
                 final String message=ok+" enregistré(s), "+failed+" échec(s), "+skipped+" déjà conforme(s), "+subtitlesSaved+" SRT, "+subtitlesFailed+" échec(s) SRT"+(cancel?" · interrompu":"");
+                runOnUiThread(new Runnable(){public void run(){status.setText(message);}});
+            }finally{runOnUiThread(new Runnable(){public void run(){transferring=false;updateControls();}});}
+        }});
+    }
+    private void downloadAudioBatch(final Uri tree,final int format,final int bitrate){
+        final List<CatalogClient.Entry> list=new ArrayList<>(selected.values());final int quality=activeQuality(),layout=organizeMode;final boolean prefer=subtitled.isChecked(),orig=originalNames;final long speed=activeRate();final String template=organizeTemplate,chosenLang=lang;
+        final CatalogClient.Cancel stopFlag=new CatalogClient.Cancel(){public boolean cancelled(){return cancel;}};
+        cancel=false;transferring=true;
+        runJob("Préparation audio locale…",new Job(){public void run() throws Exception{
+            int ok=0,failed=0;
+            try{
+                String id=DocumentsContract.getTreeDocumentId(tree);
+                if(LibraryTools.protectedFolder(id)||LibraryTools.protectedFolder(tree.toString()))throw new IOException("Dossier JW Library refusé");
+                Uri base=DocumentsContract.buildDocumentUriUsingTree(tree,id);
+                Uri parent=DestinationStore.folder(getContentResolver(),base,"JW Video Downloader DEV");
+                Uri language=DestinationStore.folder(getContentResolver(),parent,MediaPolicy.safeName(chosenLang));
+                for(final CatalogClient.Entry m:list){
+                    if(cancel)break;
+                    MediaPolicy.VideoFile f=MediaPolicy.pick(m.files,quality,prefer);if(f==null){failed++;continue;}
+                    File partial=new File(getCacheDir(),CatalogClient.partialName(f)),audio=null;Uri audioDest=null,videoDest=null;
+                    try{
+                        Uri folder=language;for(String part:LibraryTools.organizedFolders(m,layout,template,chosenLang))folder=DestinationStore.folder(getContentResolver(),folder,part);
+                        String filename=LibraryTools.organizedName(new LibraryTools.Match(m,f),orig);
+                        String audioName=DownloadFormat.audioName(filename,bitrate);
+                        if(DestinationStore.find(getContentResolver(),folder,audioName)!=null)throw new IOException("MP3 existant conservé; renommez-le pour reconvertir");
+                        boolean existingVideo=format==2&&DestinationStore.existingMatches(getContentResolver(),DestinationStore.find(getContentResolver(),folder,filename),f.md5,stopFlag);
+                        CatalogClient.download(f,partial,new CatalogClient.Progress(){public void update(final long bytes){runOnUiThread(new Runnable(){public void run(){status.setText(m.title+" · "+bytes/1000000+" Mo");}});}},stopFlag,speed);
+                        if(cancel)throw new InterruptedIOException("Arrêt");
+                        audio=File.createTempFile("jwvd-batch-mp3-",".mp3",getCacheDir());
+                        Mp3Audio.convert(MainActivity.this,Uri.fromFile(partial),audio,bitrate,stopFlag);
+                        if(cancel)throw new InterruptedIOException("Arrêt");
+                        if(format==2&&!existingVideo){
+                            videoDest=DocumentsContract.createDocument(getContentResolver(),folder,"video/mp4",filename);
+                            if(videoDest==null)throw new IOException("Création MP4 refusée");
+                        }
+                        audioDest=DocumentsContract.createDocument(getContentResolver(),folder,"audio/mpeg",audioName);
+                        if(audioDest==null)throw new IOException("Création MP3 refusée");
+                        DestinationStore.copyFile(getContentResolver(),audio,audioDest,stopFlag);
+                        if(videoDest!=null){
+                            String sha=DestinationStore.copyFile(getContentResolver(),partial,videoDest,stopFlag);
+                            try{ManagedFiles.register(getContentResolver(),getPreferences(0),tree,folder,videoDest,filename,partial.length(),sha);}catch(Exception reg){final String detail=reg.getMessage();runOnUiThread(new Runnable(){public void run(){record("Fichier conservé; registre non écrit : "+detail);}});}
+                        }
+                        videoDest=null;audioDest=null;partial.delete();ok++;
+                        final String itemKey=key(m);runOnUiThread(new Runnable(){public void run(){selected.remove(itemKey);record(m.title+" : audio enregistré");render();updateControls();}});
+                    }catch(Exception e){
+                        if(audioDest!=null)try{DocumentsContract.deleteDocument(getContentResolver(),audioDest);}catch(Exception ignored){}
+                        if(videoDest!=null)try{DocumentsContract.deleteDocument(getContentResolver(),videoDest);}catch(Exception ignored){}
+                        if(cancel)break;failed++;final String error=e.getMessage();runOnUiThread(new Runnable(){public void run(){record(m.title+" : "+error);}});
+                    }finally{if(audio!=null)audio.delete();}
+                }
+                final String message=ok+" média(s) enregistré(s), "+failed+" échec(s)"+(cancel?" · interrompu":"");
                 runOnUiThread(new Runnable(){public void run(){status.setText(message);}});
             }finally{runOnUiThread(new Runnable(){public void run(){transferring=false;updateControls();}});}
         }});

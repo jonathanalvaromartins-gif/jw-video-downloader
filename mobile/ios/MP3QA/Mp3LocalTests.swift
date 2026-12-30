@@ -3,6 +3,13 @@ import AVFoundation
 @testable import JW_Video_Downloader
 
 final class Mp3LocalTests:XCTestCase {
+    func testOutputFormats() {
+        XCTAssertEqual(DownloadFormat.outputs("test.mp4",format:0,bitrate:128),["test.mp4"])
+        XCTAssertEqual(DownloadFormat.outputs("test.mp4",format:1,bitrate:96),["test-96k.mp3"])
+        XCTAssertEqual(DownloadFormat.outputs("test.mp4",format:2,bitrate:192),["test.mp4","test-192k.mp3"])
+        XCTAssertFalse(DownloadFormat.audioName("../a/b.mp4",bitrate:128).contains("/"))
+    }
+
     func fixture(_ name:String,_ ext:String) throws -> URL {
         try XCTUnwrap(Bundle(for:type(of:self)).url(forResource:name,withExtension:ext))
     }

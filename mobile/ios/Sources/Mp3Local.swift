@@ -1,3 +1,16 @@
+import Foundation
+enum DownloadFormat {
+    static func audioName(_ filename:String,bitrate:Int)->String {
+        PortableTools.safeName((filename as NSString).deletingPathExtension)+"-"+String(bitrate)+"k.mp3"
+    }
+    static func outputs(_ filename:String,format:Int,bitrate:Int)->[String] {
+        switch format {
+        case 1:return [audioName(filename,bitrate:bitrate)]
+        case 2:return [filename,audioName(filename,bitrate:bitrate)]
+        default:return [filename]
+        }
+    }
+}
 #if os(iOS)
 import AVFoundation
 import Foundation
