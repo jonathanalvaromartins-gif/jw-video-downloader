@@ -3,12 +3,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, urlencode
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 from pathlib import Path
-import json,re,time,threading,mimetypes
+import json,re,time,threading,mimetypes,os,hashlib
 import whisper_jobs,device_report,mp3_export
 from pwa_config import settings
 PORT,ORIGIN,LOCAL_ORIGIN=settings()
 BASE="https://b.jw-cdn.org/apis/mediator/v1"
 ROOT=Path(__file__).parent
+LOCAL_MP3_JS=os.environ.get("JWVD_LOCAL_MP3_JS","")
+LOCAL_MP3_SHA256="15d285e2587b3bdbfd18a68de6ce07cc074f7480a82c3815da2dc1c348ec6df4"
 TOKEN=re.compile(r"^[A-Za-z0-9_-]{1,160}$")
 MAX=8*1024*1024
 CACHE={}; LOCK=threading.Lock(); LIMIT=threading.BoundedSemaphore(4)
@@ -69,7 +71,7 @@ def api(path,q):
  if path=="/api/media":
   return {"media":items(get(f"/media-items/{lang}/{key}",{"clientType":"www"}).get("media") or [])}
  raise KeyError("Route inconnue")
-STATIC={"/qa-preview.m4a":"qa-preview.m4a","/":"index.html","/index.html":"index.html","/app.js":"app.js","/style.css":"style.css","/manifest.webmanifest":"manifest.webmanifest","/sw.js":"sw.js","/icon-192.png":"icon-192.png","/icon-512.png":"icon-512.png"}
+STATIC={"/qa-preview.m4a":"qa-preview.m4a","/":"index.html","/index.html":"index.html","/app.js":"app.js","/offline.js":"offline.js","/mp3-local-worker.js":"mp3-local-worker.js","/style.css":"style.css","/manifest.webmanifest":"manifest.webmanifest","/sw.js":"sw.js","/icon-192.png":"icon-192.png","/icon-512.png":"icon-512.png"}
 class Handler(BaseHTTPRequestHandler):
  def send(self,status,data,mime,cache="no-store"):
   self.send_response(status);self.send_header("Content-Type",mime);self.send_header("Content-Length",str(len(data)))
@@ -79,6 +81,13 @@ class Handler(BaseHTTPRequestHandler):
  def do_GET(self):
   p=urlparse(self.path)
   try:
+   if p.path=="/vendor/lame.min.js":
+    if not LOCAL_MP3_JS:self.send(404,b"Optional DEV encoder not configured","text/plain");return
+    f=Path(LOCAL_MP3_JS)
+    if not f.is_file() or f.stat().st_size!=156043:self.send(404,b"Optional DEV encoder unavailable","text/plain");return
+    data=f.read_bytes()
+    if hashlib.sha256(data).hexdigest()!=LOCAL_MP3_SHA256:self.send(404,b"Optional DEV encoder checksum mismatch","text/plain");return
+    self.send(200,data,"application/javascript");return
    if p.path in STATIC:
     f=ROOT/STATIC[p.path]; mime=mimetypes.guess_type(f.name)[0] or "application/octet-stream"
     self.send(200,f.read_bytes(),mime,"no-cache");return

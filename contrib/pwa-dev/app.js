@@ -4,7 +4,11 @@ let path=[],page=0,next=false,videos=[],categories=[],mode='catalog',seq=0;
 let saved={};try{saved=JSON.parse(localStorage.getItem('jwvd-pwa-favs')||'{}')}catch{}
 const token=s=>/^[A-Za-z0-9_-]{1,160}$/.test(s);
 function trusted(s){try{let u=new URL(s);return u.protocol==='https:'&&!u.username&&!u.password&&(!u.port||u.port==='443')&&(u.hostname==='jw.org'||u.hostname.endsWith('.jw.org')||u.hostname==='jw-cdn.org'||u.hostname.endsWith('.jw-cdn.org'))}catch{return false}}
-async function api(name,params={}){const r=await fetch('/api/'+name+'?'+new URLSearchParams(params),{cache:'no-store'});if(!r.ok)throw Error('Catalogue momentanément indisponible');return r.json()}
+async function api(name,params={}){
+ const key=name+'?'+new URLSearchParams(params), cacheable=['languages','category'].includes(name);
+ try{const r=await fetch('/api/'+key,{cache:'no-store'});if(!r.ok)throw Error('Catalogue momentanément indisponible');const data=await r.json();if(cacheable)window.JWVDOFFLINE.remember(key,data);return data}
+ catch(e){const entry=cacheable&&window.JWVDOFFLINE.cached(key);if(!entry)throw Error('Catalogue indisponible : ouvre une page déjà enregistrée ou reconnecte-toi.');return {...entry.value,offlineCopy:true}}
+}
 function el(tag,text,cls){const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n}
 function pick(files){const q=+$('quality').value;const sorted=files.filter(f=>trusted(f.url)).sort((a,b)=>(parseInt(a.label)||0)-(parseInt(b.label)||0));return sorted.filter(x=>(parseInt(x.label)||0)<=q).pop()||sorted[0]}
 function link(text,url){if(!trusted(url))return null;const a=el('a',text,'action');a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a}
@@ -12,7 +16,7 @@ function show(){const filter=$('search').value.toLowerCase();$('categories').rep
 for(const v of (mode==='favorites'?Object.values(saved):videos)){if(!String(v.title).toLowerCase().includes(filter))continue;const file=pick(v.files);if(!file)continue;
 const card=el('article',null,'item');card.append(el('h3',v.title));const size=Number(file.size);card.append(el('p',file.label+(size>0?' · '+(size/1048576).toFixed(1)+' Mo':'')+(file.subtitled?' · Sous-titrée':''),'meta'));const actions=el('div',null,'buttons');const video=link('MP4 — ouvrir / télécharger',file.url);if(video)actions.append(video);const audio=el('button','MP3 — convertir un fichier local','quiet');audio.onclick=()=>{$('mp3').scrollIntoView({behavior:'smooth',block:'start'});$('mp3status').textContent='Sélectionnez un fichier local autorisé, déjà téléchargé. Aucun téléchargement automatique.'};actions.append(audio);const sub=link('Sous-titres',file.subtitle);if(sub)actions.append(sub);const fav=el('button',saved[v.id]?'★':'☆','quiet');fav.setAttribute('aria-label',saved[v.id]?'Retirer des favoris':'Ajouter aux favoris');fav.onclick=()=>{if(saved[v.id])delete saved[v.id];else saved[v.id]=v;try{localStorage.setItem('jwvd-pwa-favs',JSON.stringify(saved))}catch{}show()};actions.append(fav);card.append(actions);$('media').append(card)}
 $('next').hidden=mode!=='catalog'||!next;$('back').disabled=path.length<2||mode!=='catalog';}
-async function load(p,pg){const id=++seq;mode='catalog';$('status').textContent='Chargement…';try{const data=await api('category',{lang:$('lang').value,key:p[p.length-1].key,page:pg});if(id!==seq)return;path=p;page=pg;next=data.next;categories=data.categories;videos=data.media;$('heading').textContent=data.name;$('status').textContent=videos.length+' vidéo(s) affichée(s) · page '+(pg+1);show()}catch(e){if(id===seq)$('status').textContent=e.message}}
+async function load(p,pg){const id=++seq;mode='catalog';$('status').textContent='Chargement…';try{const data=await api('category',{lang:$('lang').value,key:p[p.length-1].key,page:pg});if(id!==seq)return;path=p;page=pg;next=data.next;categories=data.categories;videos=data.media;$('heading').textContent=data.name;$('status').textContent=videos.length+' vidéo(s) affichée(s) · page '+(pg+1)+(data.offlineCopy?' · copie hors ligne (peut être ancienne)':'');show()}catch(e){if(id===seq)$('status').textContent=e.message}}
 function root(){load([{key:'VideoOnDemand',name:'Vidéos'}],0)}
 $('root').onclick=root;$('catalog').onclick=()=>path.length?load(path,page):root();$('lang').onchange=root;$('quality').onchange=show;$('search').oninput=show;$('back').onclick=()=>load(path.slice(0,-1),0);$('next').onclick=()=>load(path,page+1);
 $('favorites').onclick=()=>{++seq;mode='favorites';$('heading').textContent='Favoris';$('status').textContent=Object.keys(saved).length+' favori(s) enregistré(s) sur cet appareil';show()};
@@ -84,6 +88,60 @@ $('mp3convert').onclick=async()=>{
   $('mp3status').textContent='MP3 prêt · '+(b.size/1048576).toFixed(2)+' Mio.';
  }catch(e){$('mp3status').textContent=e.message}
  finally{mp3Busy=false;$('mp3file').disabled=false;$('mp3convert').disabled=false;$('mp3progress').hidden=true}
+};
+const MP3_LOCAL_URL='/vendor/lame.min.js',MP3_LOCAL_CACHE='jwvd-optional-mp3-v1',MP3_LOCAL_SHA='15d285e2587b3bdbfd18a68de6ce07cc074f7480a82c3815da2dc1c348ec6df4';
+async function verifyEncoder(response){
+ if(!response||!response.ok)throw Error('Encodeur local DEV non configuré sur ce serveur.');
+ const bytes=await response.clone().arrayBuffer();
+ if(bytes.byteLength!==156043)throw Error('Encodeur local invalide');
+ const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).map(x=>x.toString(16).padStart(2,'0')).join('');
+ if(hash!==MP3_LOCAL_SHA)throw Error('Empreinte de l’encodeur incorrecte');
+}
+$('mp3prepareLocal').onclick=async()=>{
+ if(mp3Busy)return;$('mp3prepareLocal').disabled=true;
+ try{
+  if(!navigator.serviceWorker.controller)throw Error('Recharge la PWA après sa première installation puis réessaie.');
+  const r=await fetch(MP3_LOCAL_URL,{cache:'no-store'});await verifyEncoder(r);
+  const c=await caches.open(MP3_LOCAL_CACHE);await c.put(MP3_LOCAL_URL,r);
+  $('mp3status').textContent='Encodeur local préparé. Tu peux couper Internet.';
+ }catch(e){$('mp3status').textContent=e.message}finally{$('mp3prepareLocal').disabled=false}
+};
+async function mediaDuration(file){
+ const url=URL.createObjectURL(file),a=document.createElement('audio');a.preload='metadata';
+ try{return await new Promise((ok,no)=>{
+  const t=setTimeout(()=>no(Error('Métadonnées audio indisponibles')),8000);
+  a.onloadedmetadata=()=>{clearTimeout(t);ok(a.duration)};
+  a.onerror=()=>{clearTimeout(t);no(Error('Format non lisible par ce navigateur'))};
+  a.src=url;a.load();
+ })}finally{a.removeAttribute('src');a.load();URL.revokeObjectURL(url)}
+}
+$('mp3convertLocal').onclick=async()=>{
+ if(mp3Busy)return;
+ const f=$('mp3file').files[0],bitrate=Number($('mp3bitrate').value);
+ if(!f||!f.size||f.size>10*1024*1024){$('mp3status').textContent='Mode local : choisis un fichier de 10 Mio maximum.';return}
+ clearMP3();mp3Busy=true;for(const id of ['mp3file','mp3convert','mp3convertLocal','mp3prepareLocal'])$(id).disabled=true;
+ $('mp3progress').hidden=false;$('mp3status').textContent='Décodage sur cet appareil…';let worker;
+ try{
+  if(!navigator.serviceWorker.controller)throw Error('Recharge la PWA après sa première installation.');
+  await verifyEncoder(await (await caches.open(MP3_LOCAL_CACHE)).match(MP3_LOCAL_URL));
+  const duration=await mediaDuration(f);if(!Number.isFinite(duration)||duration<=0||duration>120)throw Error('Mode local : durée limitée à 2 minutes.');
+  const AC=window.OfflineAudioContext||window.webkitOfflineAudioContext;if(!AC)throw Error('Décodage local indisponible sur ce navigateur.');
+  const ctx=new AC(1,1,44100),decoded=await ctx.decodeAudioData(await f.arrayBuffer());
+  if(![1,2].includes(decoded.numberOfChannels)||decoded.length>44100*120)throw Error('Mode local : mono/stéréo, 2 minutes maximum.');
+  const channels=Array.from({length:decoded.numberOfChannels},(_,i)=>new Float32Array(decoded.getChannelData(i)));
+  $('mp3status').textContent='Encodage local sans Internet…';
+  worker=new Worker('/mp3-local-worker.js');
+  const blob=await new Promise((ok,no)=>{
+   const timeout=setTimeout(()=>no(Error('Délai d’encodage dépassé')),90000);
+   worker.onmessage=e=>{clearTimeout(timeout);e.data.error?no(Error(e.data.error)):ok(e.data.blob)};
+   worker.onerror=()=>{clearTimeout(timeout);no(Error('Encodeur local indisponible'))};
+   worker.postMessage({channels,sampleRate:decoded.sampleRate,bitrate},channels.map(x=>x.buffer));
+  });
+  if(!blob?.size||blob.type!=='audio/mpeg')throw Error('Résultat local invalide');
+  mp3URL=URL.createObjectURL(blob);mp3Name=exportName(f.name,'','mp3','-local');$('mp3result').src=mp3URL;$('mp3result').hidden=false;$('mp3save').hidden=false;
+  $('mp3status').textContent='MP3 prêt, conversion locale · '+(blob.size/1048576).toFixed(2)+' Mio.';
+ }catch(e){$('mp3status').textContent=e.message}
+ finally{if(worker)worker.terminate();mp3Busy=false;for(const id of ['mp3file','mp3convert','mp3convertLocal','mp3prepareLocal'])$(id).disabled=false;$('mp3progress').hidden=true}
 };
 $('mp3save').onclick=()=>{if(!mp3URL)return;const a=el('a');a.href=mp3URL;a.download=mp3Name;document.body.append(a);a.click();a.remove()};
 window.addEventListener('pagehide',e=>{if(!e.persisted)clearMP3()});

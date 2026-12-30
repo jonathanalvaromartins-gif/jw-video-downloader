@@ -10,3 +10,5 @@ input.check-real{width:20px;min-height:20px;vertical-align:middle;margin:0 6px 0
 #audioPreview{width:100%;margin:4px 0 8px}#audioPreview[hidden]{display:none}
 
 #qaPreview{width:100%;margin:8px 0}#qaPreview[hidden]{display:none}
+
+#localVideo,#localAudio{width:100%;margin:12px 0}#localVideo{max-height:300px;background:#000}#localLibrary{scroll-margin-top:12px}#localLibrary #localPersist{margin-top:8px}
