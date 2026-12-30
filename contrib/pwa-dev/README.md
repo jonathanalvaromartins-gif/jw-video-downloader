@@ -11,3 +11,5 @@ Choisir un fichier audio/vidéo local dont le traitement est autorisé, puis con
 Configuration facultative : JWVD_FFMPEG et JWVD_FFPROBE pour chemins locaux approuvés; par défaut depuis PATH.
 
 Test navigateur facultatif : python3 -m unittest -v test_mp3_browser.py (Chrome local, Node, FFmpeg et ffprobe; profil temporaire isolé, catalogue factice). Le noyau C commun est décrit dans ../mobile-mp3/README.md.
+
+Pour le parcours natif local MP3, voir la branche de revue séparée et les résultats dans MP3-PROPOSAL.md.
