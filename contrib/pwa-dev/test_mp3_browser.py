@@ -12,7 +12,7 @@ class BrowserTest(unittest.TestCase):
         old_api=server.api;old_origin=server.ORIGIN
         def fake_api(path,q):
             if path=="/api/languages":return {"languages":[{"code":"F","name":"Français"}]}
-            if path=="/api/category":return {"name":"Fixture","categories":[],"media":[],"next":False}
+            if path=="/api/category":return {"name":"Fixture","categories":[],"media":[{"id":"fixture","title":"Média synthétique","files":[{"url":"https://jw.org/fixture-never-fetched.mp4","label":"360p","size":100}]}],"next":False}
             if path=="/api/pwa-check/proofs":return {}
             return old_api(path,q)
         http=ThreadingHTTPServer(("127.0.0.1",0),server.Handler)

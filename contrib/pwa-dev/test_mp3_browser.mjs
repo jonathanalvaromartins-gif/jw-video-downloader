@@ -30,6 +30,9 @@ try{
  await send("Page.setDownloadBehavior",{behavior:"allow",downloadPath:dest});
  await send("Page.navigate",{url});
  await poll(()=>evaluate("document.readyState==='complete' && typeof mp3Busy!=='undefined'"));
+ await poll(()=>evaluate("Array.from(document.querySelectorAll('#media button')).some(b=>b.textContent.startsWith('MP3 —'))"));
+ await evaluate("Array.from(document.querySelectorAll('#media button')).find(b=>b.textContent.startsWith('MP3 —')).click();true");
+ if(!await evaluate("document.getElementById('mp3status').textContent.includes('Aucun téléchargement automatique')"))throw Error("Local-file guidance missing");
  const {root}=await send("DOM.getDocument");
  const {nodeId}=await send("DOM.querySelector",{nodeId:root.nodeId,selector:"#mp3file"});
  await send("DOM.setFileInputFiles",{nodeId,files:[fixture]});
