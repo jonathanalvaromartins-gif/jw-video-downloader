@@ -551,3 +551,10 @@ Le menu **Aide** contient :
 - **Le journal** liste les téléchargements, les activités et les erreurs : **Aide › Afficher le journal (activités)**.
 
 L'application est écrite par tst. Pour toute idée ou tout problème, utilisez **Signaler un bug ou proposer une amélioration…**.
+
+
+## Proposition DEV mobile — exporter en MP3 (audio uniquement)
+
+**Fonctionnalité proposée, pas encore intégrée à la version officielle.** Sur la PWA indépendante, ouvrir le panneau **MP3**, choisir un média local que vous êtes autorisé à traiter, puis sélectionner 96, 128 (recommandé) ou 192 kb/s. Appuyer sur **Convertir en MP3**, écouter le résultat puis **Enregistrer le MP3** (dans Fichiers ou Téléchargements selon le navigateur). Le fichier source est conservé. La PWA utilise un serveur privé connecté; limites de 25 Mio et 10 minutes.
+
+Pour les applications natives iOS et Android, proposition de réglage **Format de sortie : vidéo MP4 / audio MP3 / conserver les deux**. Conversion après téléchargement vérifié, encodeur embarqué hors ligne, progression et annulation, préservation de l'original, distinction des fichiers MP3/MP4 dans le classement et absence d'écrasement. Ces parcours natifs restent à implémenter et valider sur appareils avant toute intégration officielle. Voir [la proposition et les tests](contrib/pwa-dev/MP3-PROPOSAL.md).

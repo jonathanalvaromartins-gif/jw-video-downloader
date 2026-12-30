@@ -3,5 +3,11 @@ This optional private web fallback is separate from the desktop and native mobil
 Local server: Python 3, FFmpeg and ffprobe at /usr/bin, faster-whisper with a locally cached Systran/faster-whisper-small model; no model downloads at runtime and no paid API. The service listens only on 127.0.0.1. Set JWVD_PWA_PORT (default 18420) and JWVD_PWA_ORIGIN to your own private HTTPS origin; configure the approved reverse proxy separately. Do not expose the server on the public Internet. The default origin is loopback for local testing.
 Personal audio/video only, 25 MiB and 10 minutes per file, one active job; temporary files cleaned, results expire after 30 minutes. Supported exports TXT, timestamped TXT, SRT, VTT and JSON. Browser native file share is optional. Device reports contain booleans and timestamps, no device identifier; physical status is self-declared. No actual user reports, private addresses, credentials, binaries or cached model are included. qa-preview.m4a is a synthetic speech test fixture.
 Run: python3 server.py
-Tests: python3 -m unittest -q test_subtitle_format.py test_device_report.py test_whisper_cleanup.py test_config.py
+Tests: python3 -m unittest -q test_subtitle_format.py test_device_report.py test_whisper_cleanup.py test_config.py test_mp3_export.py
 This is a portable review candidate, not an official release or native signed iOS application. Deployment-specific behavior must be tested separately.
+
+## Audio uniquement / MP3 (proposition mobile)
+Choisir un fichier audio/vidéo local dont le traitement est autorisé, puis convertir à 96, 128 ou 192 kb/s. Le traitement s’effectue sur le serveur privé (pas hors ligne dans la PWA), limité à 25 Mio / 10 minutes, sans URL distante, un traitement à la fois, fichiers temporaires supprimés. Le fichier source n’est pas modifié. Firefox, Safari et Chrome doivent faire l’objet d’une validation pratique sur appareils. Le téléchargement natif automatique après conversion, l’encodage embarqué Android/iOS et la signature iOS ne sont pas inclus dans cette première proposition.
+Configuration facultative : JWVD_FFMPEG et JWVD_FFPROBE pour chemins locaux approuvés; par défaut depuis PATH.
+
+Test navigateur facultatif : python3 -m unittest -v test_mp3_browser.py (Chrome local, Node, FFmpeg et ffprobe; profil temporaire isolé, catalogue factice). Le noyau C commun est décrit dans ../mobile-mp3/README.md.

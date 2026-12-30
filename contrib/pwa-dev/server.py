@@ -4,7 +4,7 @@ from urllib.parse import urlparse, parse_qs, urlencode
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 from pathlib import Path
 import json,re,time,threading,mimetypes
-import whisper_jobs,device_report
+import whisper_jobs,device_report,mp3_export
 from pwa_config import settings
 PORT,ORIGIN,LOCAL_ORIGIN=settings()
 BASE="https://b.jw-cdn.org/apis/mediator/v1"
@@ -48,7 +48,7 @@ def item(m):
 def items(raw):return [v for m in raw if (v:=item(m))]
 def api(path,q):
  one=lambda k,default="":q.get(k,[default])[0]
- if path=="/api/health":return {"status":"ok","version":"4.20.0-pwa-dev.20","whisper":"local"}
+ if path=="/api/health":return {"status":"ok","version":"4.20.0-pwa-dev.21-mp3","whisper":"local"}
  if path=="/api/pwa-check/proofs":return device_report.proofs(ROOT)
  if path in ("/api/pwa-check/latest","/api/pwa-check/verified"):
   return device_report.read(ROOT,verified=path.endswith("/verified"))
@@ -100,6 +100,19 @@ class Handler(BaseHTTPRequestHandler):
     with LOCK:device_report.store(ROOT,report)
     self.send(200,json.dumps(report).encode(),"application/json");return
    except Exception:self.send(400,b'{"error":"Controle invalide"}',"application/json");return
+  if p.path=="/api/mp3":
+   if self.headers.get("Origin") not in (ORIGIN,LOCAL_ORIGIN) or self.headers.get("X-JWVD-Client")!="pwa" or self.headers.get("Content-Type")!="application/octet-stream":
+    self.send(403,b'{"error":"Requete non autorisee"}',"application/json");return
+   if self.headers.get("Transfer-Encoding"):
+    self.send(400,b'{"error":"Taille fixe requise"}',"application/json");return
+   try:
+    size=int(self.headers.get("Content-Length","0"));bitrate=int(parse_qs(p.query).get("bitrate",["128"])[0])
+    self.connection.settimeout(30)
+    data=mp3_export.convert(self.rfile,size,bitrate)
+    self.send(200,data,"audio/mpeg");return
+   except ValueError:self.send(400,b'{"error":"Fichier, piste audio, duree ou qualite invalide (25 Mio / 10 min max.)"}',"application/json");return
+   except RuntimeError:self.send(503,b'{"error":"Encodeur indisponible ou conversion deja en cours"}',"application/json");return
+   except Exception:self.send(500,b'{"error":"Conversion impossible"}',"application/json");return
   if p.path not in ("/api/whisper","/api/whisper/forget","/api/whisper/cancel"):self.send(404,b"Not found","text/plain");return
   if self.headers.get("Origin") not in (ORIGIN,LOCAL_ORIGIN) or self.headers.get("X-JWVD-Client")!="pwa" or self.headers.get("Content-Type")!="application/octet-stream":
    self.send(403,b'{"error":"Requete non autorisee"}',"application/json");return

@@ -62,3 +62,28 @@ fetch('/api/pwa-check/proofs').then(r=>r.json()).then(j=>{if(j.audio?.audioPrevi
 $('deviceCheck').onclick=runDeviceCheck;
 
 if(/iPhone/.test(navigator.userAgent)||navigator.standalone===true){$('iphoneCheckShortcut').hidden=false;$('iphoneCheckShortcut').onclick=()=>$('validation').scrollIntoView({behavior:'smooth',block:'start'});}
+
+let mp3URL=null,mp3Name='',mp3Busy=false;
+function clearMP3(){
+ const player=$('mp3result');player.pause();player.removeAttribute('src');player.load();player.hidden=true;
+ if(mp3URL)URL.revokeObjectURL(mp3URL);mp3URL=null;$('mp3save').hidden=true;
+}
+$('mp3Nav').onclick=()=>$('mp3').scrollIntoView({behavior:'smooth',block:'start'});
+$('mp3file').onchange=()=>{clearMP3();$('mp3status').textContent=''};
+$('mp3convert').onclick=async()=>{
+ if(mp3Busy)return;
+ const f=$('mp3file').files[0],bitrate=$('mp3bitrate').value;
+ if(!f||!f.size||f.size>25*1024*1024){$('mp3status').textContent='Choisis un fichier de 25 Mio maximum.';return}
+ clearMP3();mp3Busy=true;$('mp3file').disabled=true;$('mp3convert').disabled=true;$('mp3progress').hidden=false;
+ $('mp3status').textContent='Envoi et conversion en cours…';
+ try{
+  const r=await fetch('/api/mp3?bitrate='+encodeURIComponent(bitrate),{method:'POST',headers:{'Content-Type':'application/octet-stream','X-JWVD-Client':'pwa'},body:f});
+  if(!r.ok){const j=await r.json();throw Error(j.error||'Conversion impossible')}
+  const b=await r.blob();if(!b.size||b.type!=='audio/mpeg')throw Error('Résultat MP3 invalide');
+  mp3URL=URL.createObjectURL(b);mp3Name=exportName(f.name,'','mp3','');$('mp3result').src=mp3URL;$('mp3result').hidden=false;$('mp3save').hidden=false;
+  $('mp3status').textContent='MP3 prêt · '+(b.size/1048576).toFixed(2)+' Mio.';
+ }catch(e){$('mp3status').textContent=e.message}
+ finally{mp3Busy=false;$('mp3file').disabled=false;$('mp3convert').disabled=false;$('mp3progress').hidden=true}
+};
+$('mp3save').onclick=()=>{if(!mp3URL)return;const a=el('a');a.href=mp3URL;a.download=mp3Name;document.body.append(a);a.click();a.remove()};
+window.addEventListener('pagehide',e=>{if(!e.persisted)clearMP3()});
