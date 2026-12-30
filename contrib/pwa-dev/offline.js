@@ -35,7 +35,7 @@
   localStorage.setItem(metaKey,JSON.stringify(entries));
  }catch{}}
  function cached(key){return meta().find(x=>x.key===key)||null}
- window.JWVDOFFLINE={remember,cached};
+ window.JWVDOFFLINE={remember,cached,async saveGenerated(blob,name){await add(new File([blob],name,{type:blob.type}));await render()}};
  function stop(){for(const id of ['localVideo','localAudio']){const p=$(id);p.pause();p.removeAttribute('src');p.load();p.hidden=true}if(currentURL){URL.revokeObjectURL(currentURL);currentURL=null}currentId=null;$('localText').hidden=true;$('localText').value=''}
  function status(s){$('localStatus').textContent=s}
  async function play(item){

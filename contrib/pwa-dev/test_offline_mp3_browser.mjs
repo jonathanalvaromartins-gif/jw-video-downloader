@@ -51,8 +51,13 @@ try{
   const file=await poll(async()=>(await readdir(dest)).find(x=>x.endsWith('.mp3')&&!x.startsWith('rate-')));
   if(!(await stat(join(dest,file))).size)throw Error('empty local export');
   const {rename}=await import('node:fs/promises');await rename(join(dest,file),join(dest,'rate-'+rate+'.mp3'));
-  console.log('PASS offline browser MP3 '+rate+' kb/s, actual media metadata and export; server stopped');
+  await evaluate("document.getElementById('mp3keepLocal').click();true");
+  await poll(()=>evaluate("document.getElementById('mp3status').textContent.includes('conservé hors ligne')"));
+  console.log('PASS offline browser MP3 '+rate+' kb/s, actual media metadata, export and save to library; server stopped');
  }
+ await send("Page.reload");
+ await poll(()=>evaluate("document.readyState==='complete' && document.querySelectorAll('#localList article').length===3"));
+ console.log('PASS 3 generated MP3s restored in local library after offline reload');
 }finally{
  if(ws)ws.close();
  if(proc.exitCode===null){proc.kill();await Promise.race([new Promise(r=>proc.once("exit",r)),delay(2000)])}
