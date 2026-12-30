@@ -9,6 +9,7 @@ targets:
     platform: iOS
     sources:
       - path: Sources
+      - path: ../mp3-core/mp3_encoder.c
       - path: LICENSE
         buildPhase: resources
     settings:
@@ -23,8 +24,11 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_OBJC_BRIDGING_HEADER: Sources/WhisperNative.h
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        "HEADER_SEARCH_PATHS[sdk=iphoneos*]": "$(SRCROOT)/ThirdParty/Whisper/include"
-        "OTHER_LDFLAGS[sdk=iphoneos*]": "$(inherited) -l c++ $(SRCROOT)/ThirdParty/Whisper/lib/libwhisper.a $(SRCROOT)/ThirdParty/Whisper/lib/libggml.a $(SRCROOT)/ThirdParty/Whisper/lib/libggml-cpu.a $(SRCROOT)/ThirdParty/Whisper/lib/libggml-base.a"
+        "HEADER_SEARCH_PATHS[sdk=iphoneos*]": "$(SRCROOT)/ThirdParty/Whisper/include $(SRCROOT)/ThirdParty/Lame/include"
+        "OTHER_LDFLAGS[sdk=iphoneos*]": "$(inherited) -l c++ $(SRCROOT)/ThirdParty/Whisper/lib/libwhisper.a $(SRCROOT)/ThirdParty/Whisper/lib/libggml.a $(SRCROOT)/ThirdParty/Whisper/lib/libggml-cpu.a $(SRCROOT)/ThirdParty/Whisper/lib/libggml-base.a $(SRCROOT)/ThirdParty/Lame/lib/iphoneos/libmp3lame.a"
+        "ARCHS[sdk=iphonesimulator*]": arm64
+        "HEADER_SEARCH_PATHS[sdk=iphonesimulator*]": "$(SRCROOT)/ThirdParty/Lame/include"
+        "OTHER_LDFLAGS[sdk=iphonesimulator*]": "$(inherited) $(SRCROOT)/ThirdParty/Lame/lib/iphonesimulator/libmp3lame.a"
 
   JWVideoDownloader-macOS:
     type: application
@@ -55,6 +59,21 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         TEST_TARGET_NAME: JWVideoDownloader-iOS
         SWIFT_VERSION: 5.0
+  JWVideoDownloader-MP3Tests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: MP3QA
+    dependencies:
+      - target: JWVideoDownloader-iOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.jwvd.portability.dev.ios.mp3tests
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/JW Video Downloader.app/JW Video Downloader"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        TEST_TARGET_NAME: JWVideoDownloader-iOS
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: 5.0
 schemes:
   JWVideoDownloader-iOS:
     build:
@@ -64,6 +83,7 @@ schemes:
     test:
       targets:
         - JWVideoDownloader-iOSUITests
+        - JWVideoDownloader-MP3Tests
     run:
       config: Debug
   JWVideoDownloader-macOS:

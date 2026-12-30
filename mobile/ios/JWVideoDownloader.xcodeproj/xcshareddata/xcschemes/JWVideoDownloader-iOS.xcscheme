@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Scheme
    LastUpgradeVersion = "1600"
-   version = "1.3">
+   version = "1.7">
    <BuildAction
       parallelizeBuildables = "YES"
       buildImplicitDependencies = "YES"
-      buildArchitectures = "Automatic">
+      buildArchitectures = "Automatic"
+      runPostActionsOnFailure = "NO">
       <BuildActionEntries>
          <BuildActionEntry
             buildForTesting = "YES"
@@ -16,7 +17,7 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "AB8374454EFC4DF57C1B6BF5"
-               BuildableName = "JW Video Downloader.app"
+               BuildableName = "JWVideoDownloader-iOS.app"
                BlueprintName = "JWVideoDownloader-iOS"
                ReferencedContainer = "container:JWVideoDownloader.xcodeproj">
             </BuildableReference>
@@ -41,19 +42,21 @@
       buildConfiguration = "Debug"
       selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB"
       selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB"
-      shouldUseLaunchSchemeArgsEnv = "YES">
+      shouldUseLaunchSchemeArgsEnv = "YES"
+      onlyGenerateCoverageForSpecifiedTargets = "NO">
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "AB8374454EFC4DF57C1B6BF5"
-            BuildableName = "JW Video Downloader.app"
+            BuildableName = "JWVideoDownloader-iOS.app"
             BlueprintName = "JWVideoDownloader-iOS"
             ReferencedContainer = "container:JWVideoDownloader.xcodeproj">
          </BuildableReference>
       </MacroExpansion>
       <Testables>
          <TestableReference
-            skipped = "NO">
+            skipped = "NO"
+            parallelizable = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "6BE2853EBF47999B86DFF449"
@@ -62,7 +65,20 @@
                ReferencedContainer = "container:JWVideoDownloader.xcodeproj">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "8AE1ACE9544F2698C91A732A"
+               BuildableName = "JWVideoDownloader-MP3Tests.xctest"
+               BlueprintName = "JWVideoDownloader-MP3Tests"
+               ReferencedContainer = "container:JWVideoDownloader.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
+      <CommandLineArguments>
+      </CommandLineArguments>
    </TestAction>
    <LaunchAction
       buildConfiguration = "Debug"
@@ -79,11 +95,13 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "AB8374454EFC4DF57C1B6BF5"
-            BuildableName = "JW Video Downloader.app"
+            BuildableName = "JWVideoDownloader-iOS.app"
             BlueprintName = "JWVideoDownloader-iOS"
             ReferencedContainer = "container:JWVideoDownloader.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
+      <CommandLineArguments>
+      </CommandLineArguments>
    </LaunchAction>
    <ProfileAction
       buildConfiguration = "Release"
@@ -96,7 +114,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "AB8374454EFC4DF57C1B6BF5"
-            BuildableName = "JW Video Downloader.app"
+            BuildableName = "JWVideoDownloader-iOS.app"
             BlueprintName = "JWVideoDownloader-iOS"
             ReferencedContainer = "container:JWVideoDownloader.xcodeproj">
          </BuildableReference>

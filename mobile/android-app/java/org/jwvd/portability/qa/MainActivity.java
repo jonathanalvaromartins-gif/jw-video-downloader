@@ -71,6 +71,7 @@ public final class MainActivity extends Activity {
         button(root,"Réglages et premier lancement",new Action(){public void run(){showSetup();}});
         button(root,"Dossier de téléchargement",new Action(){public void run(){chooseRoot();}});
         button(root,"Vidéos téléchargées et corbeille",new Action(){public void run(){manageVideos();}});
+        button(root,"Convertir un média local en MP3",new Action(){public void run(){chooseMP3();}});
         button(root,"Générer des sous-titres (Whisper local)",new Action(){public void run(){chooseWhisper();}});
         button(root,"Aide et protection des fichiers",new Action(){public void run(){new AlertDialog.Builder(MainActivity.this).setTitle("Dossier indépendant").setMessage("Choisissez un dossier réservé à JW Video Downloader DEV. Ne sélectionnez jamais les dossiers internes de JW Library : le renommage ou le classement peut perturber son fonctionnement. Les téléchargements ne sont pas automatiquement intégrés à JW Library.").setPositiveButton("Compris",null).show();}});
         filter=new EditText(this);filter.setSingleLine(true);filter.setHint("Filtrer les vidéos de cette catégorie");root.addView(filter);
@@ -294,6 +295,36 @@ public final class MainActivity extends Activity {
             }finally{runOnUiThread(new Runnable(){public void run(){transferring=false;updateControls();}});}
         }});
     }
+    private int mp3Bitrate=128;
+    private void chooseMP3(){
+        if(busy||exporting)return;
+        if(!Mp3Audio.available){status.setText("Encodeur MP3 non inclus dans cette compilation.");return;}
+        new AlertDialog.Builder(this).setTitle("Audio uniquement — MP3 hors ligne")
+            .setSingleChoiceItems(new String[]{"96 kb/s","128 kb/s (recommandé)","192 kb/s"},mp3Bitrate==96?0:mp3Bitrate==128?1:2,new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){mp3Bitrate=new int[]{96,128,192}[w];}})
+            .setNegativeButton("Annuler",null).setPositiveButton("Choisir un fichier",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){
+                exporting=true;updateControls();
+                Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
+                    .putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"audio/*","video/*"});
+                try{startActivityForResult(intent,100);}catch(ActivityNotFoundException e){exporting=false;updateControls();}
+            }}).show();
+    }
+    private void convertMP3(final Uri uri){
+        if(busy||exporting)return;cancel=false;transferring=true;final int bitrate=mp3Bitrate;
+        runJob("Conversion MP3 hors ligne…",new Job(){public void run() throws Exception{
+            File f=null;boolean success=false;
+            try{
+                if(getCacheDir().getUsableSpace()<70L*1024*1024)throw new IOException("Espace disque insuffisant");
+                String title="audio";
+                try(Cursor c=getContentResolver().query(uri,new String[]{android.provider.OpenableColumns.DISPLAY_NAME},null,null,null)){
+                    if(c!=null&&c.moveToFirst()&&c.getString(0)!=null)title=c.getString(0).replaceFirst("\\.[^.]+$","");
+                }
+                f=File.createTempFile("jwvd-mp3-",".mp3",getCacheDir());
+                Mp3Audio.convert(MainActivity.this,uri,f,bitrate,new CatalogClient.Cancel(){public boolean cancelled(){return cancel;}});
+                if(cancel)throw new InterruptedIOException("Conversion interrompue");
+                ready(f,MediaPolicy.safeName(title)+".mp3","audio/mpeg","MP3 prêt.");success=true;
+            }finally{if(!success&&f!=null)f.delete();runOnUiThread(new Runnable(){public void run(){transferring=false;updateControls();}});}
+        }});
+    }
     private void chooseWhisper(){
         if(busy||exporting)return;
         if(!WhisperNative.available){status.setText("Moteur Whisper non inclus dans cette compilation.");return;}
@@ -454,7 +485,7 @@ public final class MainActivity extends Activity {
         }});
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
-        super.onActivityResult(request,result,data);if(request==99){exporting=false;updateControls();if(result==RESULT_OK&&data!=null&&data.getData()!=null){try{RootAccess.remember(getContentResolver(),getPreferences(0),data.getData(),data.getFlags());status.setText("Dossier indépendant mémorisé.");}catch(Exception e){status.setText(e.getMessage());}}return;}if(request==98){exporting=false;updateControls();if(result==RESULT_OK&&data!=null&&data.getData()!=null)convertDocument(data.getData());return;}if(request==97){exporting=false;updateControls();if(result==RESULT_OK&&data!=null&&data.getData()!=null)downloadMissingSubtitles(data.getData());else subtitleQueue=Collections.emptyList();return;}if(request==95){exporting=false;updateControls();if(result==RESULT_OK&&data!=null&&data.getData()!=null){whisperModel=data.getData();exporting=true;updateControls();try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),96);}catch(ActivityNotFoundException e){exporting=false;whisperModel=null;updateControls();}}return;}if(request==96){exporting=false;updateControls();Uri model=whisperModel;whisperModel=null;if(model!=null&&result==RESULT_OK&&data!=null&&data.getData()!=null)whisper(model,data.getData());return;}if(request==94){exporting=false;updateControls();if(result==RESULT_OK&&data!=null&&data.getData()!=null)organize(data.getData());return;}if(request==93){exporting=false;updateControls();if(result==RESULT_OK&&data!=null&&data.getData()!=null)scanFolder(data.getData());return;}if(request==92){exporting=false;updateControls();if(result==RESULT_OK&&data!=null&&data.getData()!=null){try{RootAccess.remember(getContentResolver(),getPreferences(0),data.getData(),data.getFlags());}catch(Exception ignored){}downloadBatch(data.getData());}return;}if(request!=91||pending==null)return;
+        super.onActivityResult(request,result,data);if(request==100){exporting=false;updateControls();if(result==RESULT_OK&&data!=null&&data.getData()!=null)convertMP3(data.getData());return;}if(request==99){exporting=false;updateControls();if(result==RESULT_OK&&data!=null&&data.getData()!=null){try{RootAccess.remember(getContentResolver(),getPreferences(0),data.getData(),data.getFlags());status.setText("Dossier indépendant mémorisé.");}catch(Exception e){status.setText(e.getMessage());}}return;}if(request==98){exporting=false;updateControls();if(result==RESULT_OK&&data!=null&&data.getData()!=null)convertDocument(data.getData());return;}if(request==97){exporting=false;updateControls();if(result==RESULT_OK&&data!=null&&data.getData()!=null)downloadMissingSubtitles(data.getData());else subtitleQueue=Collections.emptyList();return;}if(request==95){exporting=false;updateControls();if(result==RESULT_OK&&data!=null&&data.getData()!=null){whisperModel=data.getData();exporting=true;updateControls();try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),96);}catch(ActivityNotFoundException e){exporting=false;whisperModel=null;updateControls();}}return;}if(request==96){exporting=false;updateControls();Uri model=whisperModel;whisperModel=null;if(model!=null&&result==RESULT_OK&&data!=null&&data.getData()!=null)whisper(model,data.getData());return;}if(request==94){exporting=false;updateControls();if(result==RESULT_OK&&data!=null&&data.getData()!=null)organize(data.getData());return;}if(request==93){exporting=false;updateControls();if(result==RESULT_OK&&data!=null&&data.getData()!=null)scanFolder(data.getData());return;}if(request==92){exporting=false;updateControls();if(result==RESULT_OK&&data!=null&&data.getData()!=null){try{RootAccess.remember(getContentResolver(),getPreferences(0),data.getData(),data.getFlags());}catch(Exception ignored){}downloadBatch(data.getData());}return;}if(request!=91||pending==null)return;
         final File file=pending;pending=null;exporting=false;
         if(result!=RESULT_OK||data==null||data.getData()==null){file.delete();status.setText("Enregistrement annulé.");updateControls();return;}
         final Uri uri=data.getData();

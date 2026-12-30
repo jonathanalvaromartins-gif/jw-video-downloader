@@ -43,6 +43,7 @@ struct ContentView: View {
     @State private var activeTask: Task<Void,Never>?
     @State private var showingLocalImport=false
     @State private var localMode=0
+    @AppStorage("jwvd.mp3Bitrate") private var mp3Bitrate=128
     private var filtered:[Media] {
         (category?.media ?? []).filter { query.isEmpty || ($0.title ?? "").range(of:query,options:[.caseInsensitive,.diacriticInsensitive]) != nil }
     }
@@ -98,6 +99,12 @@ struct ContentView: View {
                     Button("Analyser un dossier (lecture seule)") {localMode=0;showingLocalImport=true}
                     Button("Sous-titres vers Word") {localMode=1;showingLocalImport=true}
                     Button("Sous-titres vers PDF") {localMode=2;showingLocalImport=true}
+                    #if os(iOS)
+                    Picker("Qualité MP3",selection:$mp3Bitrate) {
+                        ForEach([96,128,192],id:\.self) { Text("\($0) kb/s").tag($0) }
+                    }
+                    Button("Convertir un média local en MP3") {localMode=5;showingLocalImport=true}
+                    #endif
                     #if os(iOS) && !targetEnvironment(simulator)
                     Button("Importer un modèle Whisper") {localMode=3;showingLocalImport=true}
                     Button("Transcrire un média local (Whisper DEV)") {localMode=4;showingLocalImport=true}
@@ -289,11 +296,23 @@ struct ContentView: View {
         switch localMode {
         case 0:return [.folder]
         case 3:return [.data]
-        case 4:return [.audio,.movie]
+        case 4,5:return [.audio,.movie]
         default:return [.plainText,UTType(filenameExtension:"srt") ?? .plainText,UTType(filenameExtension:"vtt") ?? .plainText]
         }
     }
     private func importLocal(_ url:URL) {
+        #if os(iOS)
+        if localMode==5 {
+            let bitrate=mp3Bitrate
+            work {
+                let progress=Progress(totalUnitCount:100)
+                let job=Task.detached{try await Mp3Local.convert(url,bitrate:bitrate,progress:progress)}
+                let data=try await withTaskCancellationHandler(operation:{try await job.value},onCancel:{progress.cancel();job.cancel()})
+                try prepareExport(data,name:PortableTools.safeName(url.deletingPathExtension().lastPathComponent)+".mp3")
+            }
+            return
+        }
+        #endif
         #if os(iOS) && !targetEnvironment(simulator)
         if localMode==3 {
             work {

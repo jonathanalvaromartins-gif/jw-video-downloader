@@ -11,3 +11,7 @@ NSString * _Nullable JWVDWhisperSRT(NSString *model, NSData *pcm, NSProgress *pr
 #endif
 NS_ASSUME_NONNULL_END
 #endif
+
+#if TARGET_OS_IOS
+#import "../../mp3-core/mp3_encoder.h"
+#endif
